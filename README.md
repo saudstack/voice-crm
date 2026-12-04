@@ -4,13 +4,6 @@ A single-file, local-first browser app that turns spoken or typed service descri
 
 ![Package, out loud. interface](./1.png)
 
-## Live Demo
-
-Once GitHub Pages is enabled for this repository:
-**https://saudstack.github.io/voice-crm/**
-
-*(Note: Browsers require HTTPS for microphone access via the Web Speech API, so GitHub Pages is the easiest way to test voice input.)*
-
 ## What It Does
 
 1. **Natural Voice or Text Capture:** Describe a service package in plain language using browser speech recognition (`SpeechRecognition` / `webkitSpeechRecognition`) or your device's keyboard microphone.
