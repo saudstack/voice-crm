@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fbf7ec">
+  <meta name="description" content="A browser-based package form with optional speech input and local field review.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23775da6'/%3E%3Ctext x='20' y='28' text-anchor='middle' font-size='24' fill='white'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
+  <title>Package, out loud.</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper:#fbf7ec; --ink:#241e30; --muted:#70677e; --purple:#775da6;
+      --purple-dark:#5f478a; --line:#e5dcc8; --gold:#e8ae3f; --white:#fffefa;
+      --good:#55725e; --bad:#9f4545; --shadow:0 22px 70px #382a4b16;
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; background:var(--paper); }
+    body { margin:0; color:var(--ink); background:var(--paper); }
+    button,input,textarea,select { font:inherit; }
+    button { cursor:pointer; }
+    button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible {
+      outline:3px solid #9b82c7; outline-offset:3px;
+    }
+    .topbar {
+      position:fixed; z-index:5; inset:0 0 auto; height:68px; display:flex; align-items:center;
+      justify-content:space-between; gap:12px; padding:0 clamp(16px,4vw,48px);
+      border-bottom:1px solid #e5dcc8bf; background:#fbf7ecee; backdrop-filter:blur(18px);
+    }
+    .brand { display:flex; align-items:center; gap:11px; font-size:14px; font-weight:800; letter-spacing:-.025em; }
+    .brand-mark { display:grid; place-items:center; width:30px; height:30px; color:#fff; background:var(--purple); border-radius:10px; font-size:15px; }
+    .bar-actions { display:flex; align-items:center; gap:8px; }
+    .quiet,.primary,.secondary,.icon-button {
+      border:1px solid var(--line); border-radius:13px; min-height:42px; padding:9px 15px;
+      background:var(--white); color:var(--ink); font-size:13px; font-weight:700; transition:.18s ease;
+    }
+    .quiet:hover,.secondary:hover { border-color:#b8a9ce; background:#fff; }
+    .primary { color:#fff; background:var(--purple); border-color:var(--purple); }
+    .primary:hover { background:var(--purple-dark); }
+    .primary:disabled { opacity:.45; cursor:not-allowed; }
+    .quiet.small { min-height:34px; padding:6px 10px; font-size:12px; }
+    main { min-height:100svh; }
+    .view { min-height:100vh; min-height:100svh; padding:94px 22px 34px; display:grid; place-items:center; }
+    .capture { width:min(880px,100%); margin:0 auto; }
+    .eyebrow { display:flex; align-items:center; gap:8px; color:var(--purple-dark); font-size:12px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+    .eyebrow:before { content:""; width:19px; height:2px; background:var(--gold); }
+    h1 { margin:15px 0 10px; font-size:clamp(37px,7vw,76px); line-height:.99; letter-spacing:-.065em; font-weight:850; max-width:780px; }
+    .lede { max-width:600px; color:var(--muted); font-size:clamp(15px,2vw,18px); line-height:1.65; }
+    .capture-box { position:relative; margin-top:30px; padding:clamp(16px,3vw,28px); min-height:48vh; min-height:48svh; border:1px solid var(--line); border-radius:27px; background:var(--white); box-shadow:var(--shadow); }
+    .capture-box:focus-within { border-color:#b7a4d6; box-shadow:0 0 0 4px #775da615,var(--shadow); }
+    .capture-box textarea {
+      display:block; width:100%; min-height:230px; min-height:min(40vh,360px); min-height:min(40svh,360px); border:0; resize:vertical; background:transparent;
+      color:var(--ink); font-size:clamp(20px,3vw,30px); line-height:1.55; letter-spacing:-.025em;
+    }
+    textarea::placeholder,input::placeholder { color:#b0a9b6; }
+    textarea:focus,input:focus,select:focus { outline:0; }
+    .capture-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding-top:13px; border-top:1px solid #f0eadc; }
+    .hint { display:flex; align-items:flex-start; gap:9px; max-width:510px; color:var(--muted); font-size:12px; line-height:1.55; }
+    .hint-icon { flex:none; color:var(--purple); font-size:16px; }
+    .capture-controls { display:flex; gap:8px; align-items:center; }
+    .mic-button { white-space:nowrap; }
+    .mic-button[aria-pressed="true"] { border-color:var(--purple); color:var(--purple-dark); background:#f2edf8; }
+    .status { min-height:20px; margin-top:11px; color:var(--muted); font-size:12px; }
+    .local-note { margin-top:15px; color:#777083; font-size:12px; line-height:1.6; }
+    .local-note strong { color:var(--ink); }
+    .mode-link { color:var(--purple-dark); text-decoration:underline; text-underline-offset:3px; font-size:12px; font-weight:700; }
+    .guide-view { min-height:100svh; padding:83px 16px 0; }
+    .guide-shell { width:min(980px,100%); min-height:calc(100svh - 83px); margin:0 auto; display:grid; grid-template-columns:170px minmax(0,1fr); gap:clamp(22px,5vw,70px); align-items:start; }
+    .rail { position:sticky; top:94px; padding:17px 0 25px; }
+    .rail-title { color:var(--muted); font-size:10px; letter-spacing:.12em; font-weight:800; text-transform:uppercase; }
+    .progress-text { margin:8px 0 14px; font-size:13px; font-weight:800; }
+    .progress-track { height:3px; overflow:hidden; background:#e8e0d2; border-radius:8px; }
+    .progress-fill { height:100%; background:var(--purple); transition:width .35s ease; }
+    .step-list { display:flex; flex-direction:column; gap:4px; margin-top:16px; }
+    .step-jump { width:100%; display:flex; gap:9px; align-items:center; text-align:left; padding:7px 6px; border:0; background:transparent; color:#948d9b; font-size:11px; border-radius:8px; }
+    .step-jump:hover { color:var(--ink); background:#f0eadf; }
+    .step-jump.active { color:var(--purple-dark); font-weight:800; }
+    .step-jump.done { color:var(--good); }
+    .step-dot { display:grid; place-items:center; flex:none; width:17px; height:17px; border:1px solid #d4cbbb; border-radius:50%; font-size:9px; }
+    .step-jump.active .step-dot { border-color:var(--purple); background:var(--purple); color:#fff; }
+    .step-jump.done .step-dot { border-color:#b6c8b6; background:#eaf1e9; }
+    .panel {
+      min-height:calc(100svh - 83px); padding:clamp(30px,7vw,82px) clamp(4px,2.5vw,28px) 30px 0;
+      display:flex; flex-direction:column; justify-content:center; scroll-margin-top:80px;
+    }
+    .step-kicker { display:flex; align-items:center; gap:9px; color:var(--purple-dark); font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.1em; }
+    .source-chip { color:var(--good); background:#edf3e9; border-radius:20px; padding:5px 9px; font-size:10px; letter-spacing:0; text-transform:none; }
+    .step-title { margin:18px 0 8px; font-size:clamp(38px,6.4vw,72px); letter-spacing:-.065em; line-height:1; }
+    .step-help { max-width:650px; margin:0 0 30px; color:var(--muted); font-size:15px; line-height:1.6; }
+    .answer-wrap { width:100%; border-bottom:2px solid #d5cbb7; transition:border-color .2s ease; }
+    .answer-wrap:focus-within { border-color:var(--purple); }
+    .answer-input {
+      width:100%; min-height:84px; padding:8px 0; border:0; background:transparent;
+      color:var(--ink); font-size:clamp(27px,5.6vw,55px); letter-spacing:-.045em; line-height:1.2;
+    }
+    .answer-textarea { min-height:170px; font-size:clamp(22px,4.3vw,38px); resize:vertical; }
+    .choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:10px; }
+    .choice {
+      min-height:66px; padding:13px 15px; border:1px solid var(--line); border-radius:16px;
+      background:var(--white); color:var(--ink); text-align:left; font-size:15px; font-weight:700;
+      transition:.18s ease;
+    }
+    .choice:hover { border-color:#b5a4d0; transform:translateY(-1px); }
+    .choice.selected { border-color:var(--purple); background:#f2edf8; color:var(--purple-dark); box-shadow:inset 0 0 0 1px var(--purple); }
+    .choice-check { float:right; color:var(--purple); }
+    .field-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; width:100%; }
+    .subfield label { display:block; margin-bottom:7px; color:var(--muted); font-size:11px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; }
+    .subfield input,.subfield select,.subfield textarea,.tags-input {
+      width:100%; min-height:55px; padding:12px 14px; border:1px solid var(--line); border-radius:13px;
+      background:var(--white); color:var(--ink); font-size:18px;
+    }
+    .subfield textarea { min-height:105px; resize:vertical; }
+    .subfield input[readonly] { background:#f3efe5; color:var(--muted); }
+    .slot-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:9px; align-items:end; margin:0 0 10px; }
+    .slot-row .subfield input,.slot-row .subfield select { min-height:48px; font-size:15px; }
+    .slot-remove { border:0; background:transparent; color:var(--bad); min-height:44px; padding:0 6px; font-weight:700; }
+    .tags-area { display:flex; flex-wrap:wrap; gap:7px; margin:0 0 10px; }
+    .tag-pill { display:inline-flex; gap:6px; align-items:center; padding:6px 10px; border-radius:18px; background:#f0eafa; color:var(--purple-dark); font-size:12px; font-weight:700; }
+    .tag-pill button { border:0; background:none; padding:0; color:inherit; font-size:16px; }
+    .field-note { margin-top:12px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .step-voice { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:13px; }
+    .step-voice-note { color:var(--muted); font-size:11px; }
+    .image-preview { display:block; max-width:min(100%,560px); max-height:170px; margin-bottom:12px; border-radius:13px; object-fit:cover; }
+    .panel-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:29px; }
+    .nav-actions { display:flex; gap:8px; }
+    .subtle-progress { color:var(--muted); font-size:12px; }
+    .lyric-recap { border-left:2px solid #d7cde7; margin-top:26px; padding:2px 0 2px 14px; color:#8c8491; font-size:13px; line-height:1.55; }
+    .lyric-recap strong { display:block; margin-bottom:3px; color:var(--muted); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
+    .finish { text-align:center; }
+    .finish-mark { display:grid; place-items:center; width:65px; height:65px; margin:0 auto 20px; border-radius:22px; background:#e8efe5; color:var(--good); font-size:29px; }
+    .finish h2 { margin:0; font-size:clamp(40px,7vw,70px); letter-spacing:-.06em; }
+    .finish p { max-width:510px; margin:12px auto 22px; color:var(--muted); line-height:1.6; }
+    .finish-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+    .toast { position:fixed; z-index:9; left:50%; bottom:22px; translate:-50% 12px; opacity:0; pointer-events:none; padding:11px 15px; border-radius:12px; background:#27212f; color:white; font-size:13px; box-shadow:var(--shadow); transition:.2s ease; }
+    .toast.show { opacity:1; translate:-50% 0; }
+    .error-banner { display:none; max-width:780px; margin:8px auto; padding:12px 14px; border:1px solid #e0bcbc; border-radius:12px; background:#fff3f1; color:#792e2e; font-size:13px; line-height:1.5; }
+    .error-banner.show { display:block; }
+    .file-hint { display:inline-flex; align-items:center; min-height:46px; padding:11px 15px; border:1px dashed #b9a8d4; border-radius:13px; color:var(--purple-dark); background:#f4effa; font-size:13px; font-weight:750; cursor:pointer; }
+    .log-count { color:var(--muted); font-size:10px; white-space:nowrap; }
+    .hidden { display:none!important; }
+    @media(max-width:700px) {
+      .topbar { height:60px; padding:0 12px; }
+      .brand { font-size:12px; gap:7px; }
+      .brand-mark { width:27px; height:27px; border-radius:9px; }
+      .bar-actions { gap:5px; }
+      .quiet,.primary,.secondary { min-height:38px; padding:7px 9px; font-size:11px; border-radius:11px; }
+      .quiet.log-button .log-count { display:none; }
+      .quiet.log-button .log-label { font-size:0; }
+      .quiet.log-button .log-label:after { content:"Logs"; font-size:11px; }
+      .app-label { display:inline; }
+      .reset-label { display:none; }
+      #reset:after { content:"Reset"; }
+      .export-label { font-size:0; }
+      .export-label:after { content:"Export"; font-size:11px; }
+      .view { padding:80px 16px 24px; }
+      .capture-box { min-height:47vh; min-height:47svh; padding:16px; border-radius:21px; }
+      .capture-box textarea { min-height:225px; min-height:min(38vh,320px); min-height:min(38svh,320px); font-size:21px; }
+      .capture-footer { align-items:flex-start; flex-direction:column; }
+      .capture-controls { width:100%; justify-content:flex-end; }
+      .guide-view { padding:69px 12px 0; }
+      .guide-shell { display:block; min-height:calc(100svh - 69px); }
+      .rail { z-index:3; position:sticky; top:60px; margin:0 -12px; padding:10px 14px 9px; background:#fbf7eced; backdrop-filter:blur(12px); }
+      .rail-title { display:none; }
+      .progress-text { display:inline-block; margin:0 0 8px; font-size:11px; }
+      .step-list { display:none; }
+      .panel { min-height:calc(100svh - 117px); padding:34px 5px 25px; justify-content:center; }
+      .step-title { margin-top:15px; font-size:clamp(40px,12vw,60px); }
+      .step-help { margin-bottom:24px; font-size:14px; }
+      .answer-input { min-height:76px; font-size:clamp(27px,8vw,43px); }
+      .answer-textarea { font-size:23px; }
+      .slot-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .slot-remove { grid-column:2; justify-self:end; }
+      .panel-actions { margin-top:23px; }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      *,*::before,*::after { scroll-behavior:auto!important; transition:none!important; animation:none!important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">♪</span><span>Package, out loud.</span></div>
+    <nav class="bar-actions" aria-label="App actions">
+      <button class="quiet log-button" id="download-log" type="button" title="Download a local error log">▤ <span class="log-label">Error log</span> <span class="log-count" id="log-count"></span></button>
+      <a class="quiet" href="./index.html" download="package-assistant.html" title="Download a standalone copy">↓ <span class="app-label">Save app</span></a>
+      <button class="quiet" id="reset" type="button"><span class="reset-label">Start over</span></button>
+      <button class="primary" id="export" type="button" title="Export clean form values as JSON"><span class="export-label">Export form JSON</span></button>
+    </nav>
+  </header>
+  <main id="app">
+    <div id="global-error" class="error-banner" role="alert"></div>
+    <section class="view" id="capture-view" aria-labelledby="capture-title">
+      <div class="capture">
+        <div class="eyebrow">A quicker way to build a package</div>
+        <h1 id="capture-title">Say it once.<br>We’ll sort the details.</h1>
+        <p class="lede">Use your keyboard microphone or the browser mic, and describe the package naturally. Recognized details will appear in a one-field-at-a-time review.</p>
+        <div class="capture-box">
+          <label for="transcript" class="hidden">Speak or type the package details</label>
+          <textarea id="transcript" autocomplete="off" autocapitalize="sentences" spellcheck="true" placeholder="For example: Eight one-to-one boxing sessions for adults, Mondays from 5 to 6 pm, starting December 1st. 200 riyals per session."></textarea>
+          <div class="capture-footer">
+            <div class="hint"><span class="hint-icon" aria-hidden="true">◉</span><span>Browser voice input uses built-in speech recognition and may rely on the browser’s own service. This app does not receive or store audio.</span></div>
+            <div class="capture-controls"><button class="secondary mic-button" id="browser-mic" data-testid="button-browser-mic" type="button" aria-pressed="false" title="Use browser speech recognition">◉ Start voice input</button><button class="secondary" id="fill-now" type="button">Use these details</button></div>
+          </div>
+        </div>
+        <div class="status" id="capture-status" data-testid="status-capture" aria-live="polite">Package fields are interpreted locally. Check them before exporting.</div>
+        <p class="local-note"><strong>How it works:</strong> local rules recognize common phrases and ask when something is unclear. Browser speech may use its vendor’s service; keyboard dictation follows your phone settings.</p>
+      </div>
+    </section>
+    <section class="guide-view hidden" id="guide-view" aria-label="Review package fields">
+      <div class="guide-shell">
+        <aside class="rail" aria-label="Form progress">
+          <div class="rail-title">Package details</div>
+          <div class="progress-text" id="progress-text"></div>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+          <nav class="step-list" id="step-list" aria-label="Jump to a field"></nav>
+        </aside>
+        <div id="step-panel" class="panel" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+  (() => {
+    "use strict";
+    const APP_VERSION = "1.2.0";
+    const LOG_KEY = "package-assistant-errors-v1";
+    const CATEGORIES = ["Arts","Baking","Boxing","Business","Candle making","Chess","Crafts","Creative workshop","Crochet","Culinary arts","Dance","Fiber arts","Filmmaking","Personal training"];
+    const AUDIENCES = ["Children","Teens","Adults","Seniors","Men","Women"];
+    const WEEKDAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    const state = {
+      transcript:"", phase:"capture", current:0, history:[], extracted:false,tagDraft:"",
+      form:{
+        flow:"",name:"",shortDescription:"",category:"",skillLevel:"Beginner",
+        packageType:"",packageStrengthType:"",noOfSessions:"",startDay:"",endDay:"",
+        tags:[],visibility:"Public",targetAudience:[],sessionDelivery:"Online",address:"",
+        marketPlaceParticipation:"",validity:1,slots:[],paymentType:"",feePerSessionQAR:"",
+        cancellationPolicy:1440,reschedulePolicy:720,description:"",detailImage:null
+      },
+      sources:new Set(), warnings:[], imageUrl:"", timer:null, toastTimer:null
+    };
+    const $ = (id) => document.getElementById(id);
+    const escapeHtml = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const qatarToday = () => {
+      const p=Object.fromEntries(new Intl.DateTimeFormat("en",{timeZone:"Asia/Qatar",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+      return `${p.year}-${p.month}-${p.day}`;
+    };
+    const shiftDate = (iso,days) => { const d=new Date(iso+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10); };
+    const toast = (message) => { $("toast").textContent=message; $("toast").classList.add("show"); clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2300); };
+    const logRead = () => { try { const x=JSON.parse(localStorage.getItem(LOG_KEY)||"[]"); return Array.isArray(x)?x.slice(-60):[]; } catch { return []; } };
+    const logError = (kind,error,source,line,column) => {
+      const e=error instanceof Error?error:null;
+      const entry={time:new Date().toISOString(),kind:String(kind).slice(0,40),name:e?.name||"Error",message:String(e?.message||error||"Unknown error").slice(0,500),source:source?String(source).split("/").pop().slice(0,120):"",line:Number(line)||0,column:Number(column)||0};
+      const logs=logRead(); logs.push(entry);
+      try { localStorage.setItem(LOG_KEY,JSON.stringify(logs.slice(-60))); } catch {}
+      $("log-count").textContent=logs.length?`${logs.length} saved`:"";
+    };
+    window.addEventListener("error",e=>logError("browser-error",e.error||e.message,e.filename,e.lineno,e.colno));
+    window.addEventListener("unhandledrejection",e=>logError("unhandled-promise",e.reason));
+    $("log-count").textContent=logRead().length?`${logRead().length} saved`:"";
+    let voiceRecognition=null,voiceActive=false,voiceSession=0,voiceTarget=null,voiceButton=null,voiceBaseText="",voiceText="",voiceError="";
+    const micButton=$("browser-mic"),fillButton=$("fill-now"),transcriptField=$("transcript");
+    micButton.addEventListener("click",()=>startVoiceInput({kind:"capture"},micButton));
+    window.addEventListener("pagehide",()=>{try{voiceRecognition?.abort();}catch{}});
+    $("download-log").addEventListener("click",()=>{
+      const report={app:"Package, out loud.",version:APP_VERSION,createdAt:new Date().toISOString(),privacy:"This report contains browser errors only. Dictated text and package field values are never included.",browser:navigator.userAgent,errors:logRead()};
+      download(JSON.stringify(report,null,2),"package-assistant-error-log.json","application/json");
+      toast("Local error log downloaded.");
+    });
+    $("fill-now").addEventListener("click",parseAndContinue);
+    $("transcript").addEventListener("input",e=>{
+      state.transcript=e.target.value;
+      if(state.timer) clearTimeout(state.timer);
+      $("capture-status").textContent=state.transcript.trim()?"Text ready. Pause, then the fields will be prepared.":"Package fields are interpreted locally. Check them before exporting.";
+      if(state.transcript.trim()) state.timer=setTimeout(parseAndContinue,3800);
+    });
+    $("reset").addEventListener("click",()=>{
+      if((state.transcript||state.history.length||state.extracted||state.form.name)&&!confirm("Start over and clear this package from the page?"))return;
+      if(voiceActive)cancelVoiceInput();
+      clearTimeout(state.timer); state.phase="capture"; state.current=0; state.transcript=""; state.history=[]; state.extracted=false; state.sources.clear(); state.warnings=[];
+      state.form={flow:"",name:"",shortDescription:"",category:"",skillLevel:"Beginner",packageType:"",packageStrengthType:"",noOfSessions:"",startDay:"",endDay:"",tags:[],visibility:"Public",targetAudience:[],sessionDelivery:"Online",address:"",marketPlaceParticipation:"",validity:1,slots:[],paymentType:"",feePerSessionQAR:"",cancellationPolicy:1440,reschedulePolicy:720,description:"",detailImage:null};
+      $("transcript").value=""; $("capture-view").classList.remove("hidden"); $("guide-view").classList.add("hidden"); $("capture-status").textContent="Your new package starts here."; window.scrollTo({top:0,behavior:"smooth"});
+    });
+    function createFormValuePayload(){
+      const f=state.form,parts=String(f.address||"").split(",").map(x=>x.trim()).filter(Boolean);
+      const address=parts.length>=3?{buildingNumber:parts[0],street:parts[1],zoneArea:parts.slice(2).join(", ")}:
+        parts.length===2?{buildingNumber:parts[0],street:parts[1],zoneArea:""}:
+        parts.length===1?{buildingNumber:"",street:"",zoneArea:parts[0]}:{buildingNumber:"",street:"",zoneArea:""};
+      return {
+        flow:f.flow||null,name:f.name,shortDescription:f.shortDescription,
+        category:f.category==="Business"?"Business coaching":f.category,skillLevel:f.skillLevel,
+        packageType:f.packageType,packageStrengthType:f.packageStrengthType,
+        noOfSessions:f.noOfSessions===""?null:Number(f.noOfSessions),
+        startDay:f.startDay,endDay:f.endDay,tags:[...f.tags],visibility:f.visibility,
+        targetAudience:[...f.targetAudience],sessionDelivery:f.sessionDelivery,address,
+        marketPlaceParticipation:f.marketPlaceParticipation===""?null:Number(f.marketPlaceParticipation),
+        validity:Number(f.validity),slots:f.slots.map(x=>({
+          weekday:x.weekday||null,date:x.date||null,start:x.start||"",end:x.end||""
+        })),
+        paymentType:f.paymentType,feePerSessionQAR:f.feePerSessionQAR===""?"":Number(f.feePerSessionQAR),
+        cancellationPolicy:Number(f.cancellationPolicy),reschedulePolicy:Number(f.reschedulePolicy),
+        description:f.description,
+        detailImage:f.detailImage?{name:f.detailImage.name,type:f.detailImage.type,dataUrl:f.detailImage.dataUrl}:null
+      };
+    }
+    $("export").addEventListener("click",()=>{
+      const payload=createFormValuePayload();
+      download(JSON.stringify(payload,null,2),`package-${(payload.name||"draft").normalize("NFKD").replace(/[^a-zA-Z0-9-]+/g,"-").replace(/^-|-$/g,"").toLowerCase()||"draft"}.json`,"application/json");
+      toast("Form-value JSON exported without the original dictation.");
+    });
+    $("step-panel").addEventListener("input",handleInput);
+    $("step-panel").addEventListener("change",handleChange);
+    $("step-panel").addEventListener("click",handleClick);
+    $("step-panel").addEventListener("keydown",e=>{
+      if(e.key==="Enter"&&e.target.matches("[data-tag-input]")){e.preventDefault();addTag();return;}
+      if(e.key==="Enter"&&e.target.matches("[data-enter-next]")){e.preventDefault();advance();}
+    });
+
+    function download(content,filename,type) {
+      const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }
+    function parseNumber(s) {
+      const map={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+      const words=String(s).toLowerCase().replace(/-/g," ").split(/\s+/).filter(Boolean);
+      if(!words.length)return NaN;if(/^\d+(?:\.\d+)?$/.test(words[0]))return Number(words[0]);
+      let total=0,cur=0;for(const w of words){if(map[w])cur+=map[w];else if(w==="hundred")cur=(cur||1)*100;else if(w==="thousand"){total+=(cur||1)*1000;cur=0;}else if(w!=="and")return NaN;}return total+cur;
+    }
+    function normalized(t) {
+      let x=" "+t.toLowerCase().replace(/[’‘]/g,"'").replace(/(\d),(\d{3})/g,"$1$2")+" ";
+      const numWords="zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
+      x=x.replace(/\b1\s+on\s+1\b|\bone[\s-]+on[\s-]+one\b/g," oneonone ");
+      x=x.replace(new RegExp("\\b(?:"+numWords+")(?:[\\s-]+(?:"+numWords+"))*\\b","g"),m=>String(parseNumber(m)));
+      x=x.replace(/\boneonone\b/g,"one-on-one");
+      x=x.replace(/\b([ap])\.\s*m\.?\b/g,"$1m");
+      x=x.replace(/\b(a|an)\s+(hour|day|week|minute)\b/g,"1 $2").replace(/\bo'clock\b/g,"").replace(/\bnoon\b/g,"12 pm").replace(/\bmidday\b/g,"12 pm");
+      return x.replace(/[ \t]+/g," ").trim();
+    }
+    function addDays(iso,n){return shiftDate(iso,n);}
+    function dateMatches(text,today) {
+      const out=[],mon={january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sep:9,sept:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+      const add=(iso,index)=>{if(/^\d{4}-\d{2}-\d{2}$/.test(iso)){const d=new Date(`${iso}T00:00:00.000Z`);if(Number.isNaN(d.getTime())||d.toISOString().slice(0,10)!==iso)return;if(!out.some(x=>x.iso===iso))out.push({iso,index});}};
+      let m;const iso=/\b\d{4}-\d{2}-\d{2}\b/g;while((m=iso.exec(text)))add(m[0],m.index);
+      const monthRe=/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/g;
+      while((m=monthRe.exec(text))){let y=Number(m[3]||today.slice(0,4)),month=mon[m[1]],day=Number(m[2]);let d=`${y}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;if(!m[3]&&d<today)d=`${y+1}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;add(d,m.index);}
+      if(/\btomorrow\b/.test(text))add(addDays(today,1),text.indexOf("tomorrow"));if(/\btoday\b/.test(text))add(today,text.indexOf("today"));
+      const days=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"],now=new Date(today+"T12:00:00Z").getUTCDay();
+      const nextRe=/\b(next|this|coming)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g;
+      while((m=nextRe.exec(text))){let diff=(days.indexOf(m[2])-now+7)%7||7;add(addDays(today,diff),m.index);}
+      return out.sort((a,b)=>a.index-b.index);
+    }
+    function clock(s,meridiem,cue) {
+      const m=s.match(/^(\d{1,2})(?::(\d{2}))?$/);if(!m)return null;
+      let h=Number(m[1]),mins=Number(m[2]||0),mer=(meridiem||cue||"").toLowerCase();
+      if(h>23||mins>59)return null;if(mer){if(h<1||h>12)return null;h=h%12+(mer==="pm"?12:0);}
+      else if(h<1||h>23)return null;
+      return `${String(h).padStart(2,"0")}:${String(mins).padStart(2,"0")}`;
+    }
+    function extract(text) {
+      const t=normalized(text),f=state.form,today=qatarToday(),warn=[],before=JSON.parse(JSON.stringify(f));
+      const named=text.match(/\b(?:called|named|titled)\s+["“]?([^".,”\n]{2,80})/i);if(named)f.name=named[1].trim();
+      const catRules=[[/\bbox(ing|er)?\b|kickbox/,"Boxing"],[/\bchess\b/,"Chess"],[/\bbak(e|ing|er)\b|pastr|bread/,"Baking"],[/\bcandle/,"Candle making"],[/\bcrochet/,"Crochet"],[/\bknit|weav|fib(er|re)\b|embroider|sewing/,"Fiber arts"],[/\bfilm|video ?making|cinematograph/,"Filmmaking"],[/\bdanc/,"Dance"],[/\bcook|culinary|chef\b/,"Culinary arts"],[/\bbusiness|career|entrepreneur|leadership|startup/,"Business"],[/personal train|\bfitness\b|strength|workout|\bgym\b|weight ?loss|\bpt\b|conditioning/,"Personal training"],[/\bpaint|drawing|sketch|\bart\b|\barts\b/,"Arts"],[/\bcraft/,"Crafts"],[/\bworkshop\b/,"Creative workshop"]];
+      f.category=CATEGORIES.find(c=>t.includes(c.toLowerCase()))||catRules.find(([r])=>r.test(t))?.[1]||f.category;
+      const audRules=[[/\b(children|kids|child)\b/,"Children"],[/\b(teens|teenagers|adolescents)\b/,"Teens"],[/\badults?\b/,"Adults"],[/\b(seniors|elderly|retirees)\b/,"Seniors"],[/\b(men|males?|guys|gentlemen)\b/,"Men"],[/\b(women|ladies|females?|woman|girls)\b/,"Women"]];
+      const audiences=audRules.filter(([r])=>r.test(t)).map(([,v])=>v);if(audiences.length)f.targetAudience=[...new Set(audiences)];
+      for(const [key,re,val] of [["skillLevel",/\badvanced\b/,"Advanced"],["skillLevel",/\bintermediate\b/,"Intermediate"],["skillLevel",/\bbeginners?\b/,"Beginner"]])if(re.test(t)){f[key]=val;break;}
+      if(/\ball levels\b|\bany level\b/.test(t))f.skillLevel="Any";
+      if(/\bhybrid\b/.test(t))f.sessionDelivery="Hybrid";else if(/\b(in person|in-person|offline|face to face|at the gym|at my studio|on site)\b/.test(t))f.sessionDelivery="Offline";else if(/\b(online|zoom|virtual|remote)\b/.test(t))f.sessionDelivery="Online";
+      if(/\b(private listing|unlisted|invite only|hidden listing)\b/.test(t))f.visibility="Private";else if(/\ball access\b/.test(t))f.visibility="All Access";else if(/\bpublic\b/.test(t))f.visibility="Public";
+      const sessionHits=[];const sessionRe=/\b(\d+)((?:\s+[\w-]+){0,4})\s+(sessions?|classes|lessons|meetings)\b/g;let sessionHit;
+      while((sessionHit=sessionRe.exec(t))){if(/\b(qar|qr|riyals?|rials?|per|price|amount|weeks?|days?|hours?|minutes?)\b/.test(sessionHit[2]))continue;sessionHits.push(Number(sessionHit[1]));}
+      if(sessionHits.length){const n=sessionHits[sessionHits.length-1];if(n>0&&n<=200){f.noOfSessions=n;f.packageType=n===1?"Single Package":"Multi-Session Package";}}
+      else if(/\b(single session|one-off session|a single class)\b/.test(t)){f.noOfSessions=1;f.packageType="Single Package";}
+      const seats=t.match(/\b(?:up to|max(?:imum)?(?: of)?|limit(?:ed)? to|capped at|group of)\s+(\d+)\s+(?:people|participants|trainees|students|seats|persons|spots)\b/);
+      if(/\bone-on-one\b|\bprivate (?:session|class|training|lesson)s?\b|\bindividual\b/.test(t)){f.packageStrengthType="One-on-One";f.marketPlaceParticipation=1;}
+      else if(/\bgroup\b|\bclass(es)?\b|\bbootcamp\b/.test(t)||seats){f.packageStrengthType="Group Session";if(seats)f.marketPlaceParticipation=Math.max(1,Number(seats[1]));}
+      if(/\bfree (?:trial|session|class)?\b/.test(t)){f.paymentType="Free Trial";f.feePerSessionQAR="";}
+      else {
+        const money=[...t.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:qar|qr|riyals?|rials?)\b/g)];
+        if(money.length){const chosen=money[money.length-1],around=t.slice(Math.max(0,chosen.index-35),chosen.index+chosen[0].length+45);f.paymentType="Paid";const amount=Number(chosen[1]);
+          if(/whole package|in total|\btotal\b|for the package|full package|package price/.test(around)&&f.noOfSessions>1){f.feePerSessionQAR=Math.round(amount/f.noOfSessions*100)/100;warn.push(`Calculated ${f.feePerSessionQAR} QAR per session from ${amount} QAR total. Please confirm.`);}
+          else if(/per session|each session|per class|per lesson/.test(around)||f.noOfSessions===1)f.feePerSessionQAR=amount;
+          else warn.push("A price was heard. Confirm whether it is per session or for the full package.");
+        }
+      }
+      const startCue=/\b(start|starting|starts|from|begin|beginning|begins|launch|opens?)\b/;
+      const ds=dateMatches(t,today);
+      if(ds.length){const before=t.slice(Math.max(0,ds[0].index-35),ds[0].index);if(startCue.test(before))f.startDay=ds[0].iso;
+        if(ds.length>1&&f.startDay)f.endDay=ds[1].iso;
+        if(/\b(next|this|coming)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.test(t))warn.push(`Relative weekday interpreted using Qatar's current date (${today}); check the selected date.`);
+      }
+      const weeks=t.match(/\b(\d+)\s*-\s*weeks?\b/);if(weeks){f.validity=Number(weeks[1])*7;if(f.startDay&&!f.endDay)f.endDay=addDays(f.startDay,f.validity);}
+      const policy=(word)=>{const x=t.match(new RegExp(word+"[^.;\\n]*?(\\d+(?:\\.\\d+)?)\\s*(minutes?|mins?|hours?|hrs?|days?)"));if(!x)return null;return Math.round(Number(x[1])*(/^d/.test(x[2])?1440:/^h/.test(x[2])?60:1));};
+      const cancel=policy("cancel"),resched=policy("reschedul");if(cancel!==null)f.cancellationPolicy=cancel;if(resched!==null)f.reschedulePolicy=resched;
+      const desc=text.match(/(?:package description|description)\s*[:,-]\s*([\s\S]{30,5000})/i);if(desc)f.description=desc[1].trim().slice(0,5000);
+      const days=WEEKDAYS.map(x=>x.toLowerCase()).filter(x=>new RegExp("\\b"+x+"s?\\b").test(t));
+      const timeMatch=t.match(/\b(?:at|from)\s+(\d{1,2}(?::\d{2})?)\s*(am|pm)?\s*(?:to|until|[-–])\s*(\d{1,2}(?::\d{2})?)\s*(am|pm)?/);
+      if(days.length&&timeMatch){
+        const cue=/\b(morning)\b/.test(t)?"am":/\b(afternoon|evening|night)\b/.test(t)?"pm":null;
+        const st=clock(timeMatch[1],timeMatch[2],timeMatch[4]||cue),en=clock(timeMatch[3],timeMatch[4],timeMatch[2]||cue);
+        if(st&&en){f.flow="day_specific";f.slots=days.map(d=>({weekday:WEEKDAYS.find(x=>x.toLowerCase()===d),date:"",start:st,end:en}));}
+        else warn.push("A session time needs AM or PM. Review the schedule.");
+      } else if(ds.length&&timeMatch) {
+        const cue=/\b(morning)\b/.test(t)?"am":/\b(afternoon|evening|night)\b/.test(t)?"pm":null;
+        const st=clock(timeMatch[1],timeMatch[2],timeMatch[4]||cue),en=clock(timeMatch[3],timeMatch[4],timeMatch[2]||cue);
+        if(st&&en){f.flow="date_specific";f.slots=ds.slice(0,4).map(d=>({weekday:"",date:d.iso,start:st,end:en}));}
+      }
+      state.warnings=warn;
+      state.extracted=true;state.sources=new Set(Object.entries(f).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(before[k])&&v!==""&&v!==null&&v!==undefined&&(!Array.isArray(v)||v.length)).map(([k])=>k));
+      return f;
+    }
+    const STEPS=[
+      ["name","Package name","Give this package a short, memorable name.","text"],
+      ["shortDescription","Brief description","A one-line summary for the people joining.","text"],
+      ["category","Category","Choose the closest match.","choice",CATEGORIES],
+      ["skillLevel","Skill level","Who is this suitable for?","choice",["Beginner","Intermediate","Advanced","Any"]],
+      ["flow","Schedule style","Do sessions repeat on weekdays, or use specific calendar dates?","choice",["Weekly schedule","Specific dates"]],
+      ["packageType","Package structure","Is this one session or a multi-session package?","choice",["Single Package","Multi-Session Package"]],
+      ["packageStrengthType","Session capacity","Choose a private session or a group session.","choice",["One-on-One","Group Session"]],
+      ["noOfSessions","Sessions per person","How many sessions does each person receive?","number",null,f=>f.packageType==="Multi-Session Package"],
+      ["startDay","Booking start date","Bookings must open tomorrow or later in Qatar.","date"],
+      ["endDay","Booking end date","Choose the final booking date.","date"],
+      ["tags","Tags","Add at least one relevant tag. Separate tags with commas.","tags"],
+      ["visibility","Visibility","Who can see this package?","choice",["Public","Private","All Access"]],
+      ["targetAudience","Target audience","Select all audiences this package is for.","multi",AUDIENCES],
+      ["sessionDelivery","Session delivery","How will each session be delivered?","choice",["Online","Offline","Hybrid"]],
+      ["marketPlaceParticipation","Public seats","How many people can book a group session?","number",null,f=>f.packageStrengthType!=="One-on-One"],
+      ["maxParticipants","Maximum per time slot","This value follows the public-seat count.","calculated"],
+      ["validity","Package validity","How many days does each person's package remain valid?","number",null,f=>f.flow==="day_specific"],
+      ["address","Training address","Enter building number, street, and area.","address",null,f=>["Offline","Hybrid"].includes(f.sessionDelivery)],
+      ["slots","Preferred time slots","Add every weekday or date and its start and end time.","slots"],
+      ["paymentType","Payment type","Is this paid or a free trial?","choice",["Paid","Free Trial"]],
+      ["feePerSessionQAR","Fee per session","Enter the amount in QAR.","number",null,f=>f.paymentType!=="Free Trial"],
+      ["cancellationPolicy","Cancellation notice","How many minutes before a session can someone cancel?","number"],
+      ["reschedulePolicy","Rescheduling notice","How many minutes before a session can someone reschedule?","number"],
+      ["description","Package description","Write what's included and what to expect. Aim for 50–5,000 characters.","long"],
+      ["detailImage","Detail image","Optional image, JPG or PNG, up to 15 MB. Suggested size: 1725 × 500 px.","image"]
+    ];
+    function setVoiceButton(button,target,active){
+      if(!button)return;
+      button.textContent=active?"■ Stop listening":target?.kind==="capture"?"◉ Start voice input":"◉ Speak this field";
+      button.setAttribute("aria-pressed",String(active));
+    }
+    function setVoiceStatus(target,message){
+      const status=$(target?.kind==="capture"?"capture-status":"step-voice-status");
+      if(status)status.textContent=message;
+    }
+    function startVoiceInput(target,button){
+      if(voiceActive){
+        if(voiceButton===button){setVoiceStatus(voiceTarget,"Finishing voice input…");try{voiceRecognition?.stop();}catch(e){logError("speech-stop",e);try{voiceRecognition?.abort();}catch{}}}
+        else toast("Finish the current voice input first.");
+        return;
+      }
+      const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SpeechRecognition){setVoiceStatus(target,"This browser does not expose speech recognition here. Use your keyboard microphone instead.");toast("Browser speech recognition is not available here.");return;}
+      const session=++voiceSession;
+      try{
+        const recognition=new SpeechRecognition();
+        voiceRecognition=recognition;voiceTarget=target;voiceButton=button;voiceText="";voiceError="";
+        voiceBaseText=target.kind==="capture"?transcriptField.value.trim():"";
+        voiceActive=true;
+        recognition.lang=/^en\b/i.test(document.documentElement.lang||"")?"en-US":(navigator.language||"en-US");
+        recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=1;
+        setVoiceButton(button,target,true);
+        if(target.kind==="capture"){fillButton.disabled=true;transcriptField.readOnly=true;}
+        setVoiceStatus(target,"Listening through browser speech recognition. Speak, then pause or tap to stop.");
+        recognition.onresult=event=>{
+          if(session!==voiceSession)return;
+          const finalParts=[],interimParts=[];
+          for(let i=0;i<event.results.length;i++){
+            const result=event.results[i],text=result?.[0]?.transcript||"";
+            if(result?.isFinal)finalParts.push(text);else interimParts.push(text);
+          }
+          voiceText=[...finalParts,...interimParts].join(" ").trim();
+          if(target.kind==="capture"){
+            const combined=[voiceBaseText,voiceText].filter(Boolean).join(" ");
+            transcriptField.value=combined;state.transcript=combined;
+          }
+          setVoiceStatus(target,voiceText?`Hearing: ${voiceText.slice(0,100)}`:"Listening…");
+        };
+        recognition.onerror=event=>{
+          if(session!==voiceSession)return;
+          const code=String(event.error||"unknown");
+          const messages={
+            "not-allowed":"Microphone or speech permission was denied. Check this site’s browser settings.",
+            "service-not-allowed":"The browser’s speech service is unavailable or blocked.",
+            "no-speech":"No speech detected. Try again or use your keyboard microphone.",
+            "network":"The browser’s speech service could not be reached. Check your connection.",
+            "audio-capture":"No microphone is available to this browser.",
+            "aborted":"Voice input was stopped."
+          };
+          voiceError=messages[code]||`Browser speech recognition failed (${code}).`;
+          if(code!=="aborted")logError("speech-recognition",new Error(code));
+        };
+        recognition.onend=()=>{
+          if(session!==voiceSession)return;
+          const endedTarget=voiceTarget,endedText=voiceText,errorText=voiceError;
+          voiceActive=false;voiceRecognition=null;voiceTarget=null;voiceButton=null;
+          setVoiceButton(button,target,false);
+          fillButton.disabled=false;transcriptField.readOnly=false;
+          if(endedTarget.kind==="capture"){
+            transcriptField.dispatchEvent(new Event("input",{bubbles:true}));
+            $("capture-status").textContent=errorText||(state.transcript.trim()?"Speech text is in the field. Check it, or wait for the form review.":"No speech was added. Try again or use your keyboard microphone.");
+          }else if(errorText)setVoiceStatus(endedTarget,errorText);
+          else if(!endedText.trim())setVoiceStatus(endedTarget,"No speech was recognized. Try again or type your answer.");
+          else applySpokenToField(endedTarget.key,endedText);
+        };
+        recognition.start();
+      }catch(e){
+        voiceActive=false;voiceRecognition=null;voiceTarget=null;voiceButton=null;setVoiceButton(button,target,false);
+        fillButton.disabled=false;transcriptField.readOnly=false;
+        logError("speech-start",e);
+        setVoiceStatus(target,"Could not start browser speech recognition. Check microphone permission or use your keyboard microphone.");
+      }
+    }
+    function cancelVoiceInput(){
+      voiceSession++;const button=voiceButton,target=voiceTarget;
+      try{voiceRecognition?.abort();}catch{}
+      voiceActive=false;voiceRecognition=null;voiceTarget=null;voiceButton=null;
+      setVoiceButton(button,target,false);fillButton.disabled=false;transcriptField.readOnly=false;
+    }
+    function setSpeechField(key,value){
+      state.form[key]=value;state.sources.delete(key);
+      const steps=visibleSteps(),index=steps.findIndex(s=>s[0]===key);
+      if(index>=0)state.current=index;
+      render();
+    }
+    function spokenSlots(text){
+      const t=normalized(text),today=qatarToday();
+      const days=WEEKDAYS.filter(d=>new RegExp("\\b"+d.toLowerCase()+"s?\\b").test(t));
+      const dates=dateMatches(t,today).map(x=>x.iso).filter(x=>x>=(state.form.startDay||shiftDate(today,1))&&(!state.form.endDay||x<=state.form.endDay));
+      let range=t.match(/\b(?:at|from)\s+(\d{1,2}(?::\d{2})?)\s*(am|pm)?\s*(?:to|until|[-–])\s*(\d{1,2}(?::\d{2})?)\s*(am|pm)?/);
+      if(!range)range=t.match(/\b(\d{1,2}(?::\d{2})?)\s*(am|pm)?\s*(?:to|until|[-–])\s*(\d{1,2}(?::\d{2})?)\s*(am|pm)?\b/);
+      let start="",end="";
+      if(range){
+        const cue=/\b(morning)\b/.test(t)?"am":/\b(afternoon|evening|night)\b/.test(t)?"pm":null;
+        const startHour=Number(range[1].split(":")[0]),endHour=Number(range[3].split(":")[0]);
+        let inferredStart=(range[4]||"").toLowerCase()==="pm"?(startHour<=endHour?"pm":"am"):(range[4]||"").toLowerCase()==="am"?(startHour>endHour?"pm":"am"):cue;
+        let startMer=range[2]||inferredStart;
+        let endMer=range[4]||range[2]||cue;
+        if(!startMer&&!endMer&&Number(range[1].split(":")[0])>Number(range[3].split(":")[0])&&Number(range[3].split(":")[0])<=12)endMer="pm";
+        start=clock(range[1],startMer,endMer==="pm"?"am":cue)||"";
+        end=clock(range[3],endMer,startMer)||"";
+      }
+      const flow=days.length?"day_specific":dates.length?"date_specific":state.form.flow;
+      const keys=days.length?days.map(weekday=>({weekday,date:""})):dates.map(date=>({weekday:"",date}));
+      if(!keys.length){
+        const existing=state.form.slots;
+        const incomplete=existing.find(x=>!x.start||!x.end)|| (existing.length===1?existing[0]:null);
+        if(incomplete)keys.push({weekday:incomplete.weekday||"",date:incomplete.date||""});
+        else keys.push({weekday:"",date:""});
+      }
+      if(!days.length&&!dates.length&&!range)return {ok:false,message:"Say a weekday or date and a time range, such as “Monday from 5 to 6 pm.”"};
+      if(range&&(!start||!end))return {ok:false,message:"I couldn’t understand that time range. Try “Monday from 5 to 6 pm.”"};
+      if((days.length||dates.length)&&!range&&!dates.length&&!days.length)return {ok:false,message:"Say a weekday or date and a time range."};
+      if(flow)state.form.flow=flow;
+      const slots=[...state.form.slots];
+      for(const part of keys){
+        let slot=slots.find(x=>part.weekday?x.weekday===part.weekday:part.date?x.date===part.date:false);
+        if(!slot)slot=slots.find(x=>!x.weekday&&!x.date)||slots.find(x=>!x.start||!x.end);
+        if(!slot){slot={weekday:"",date:"",start:"",end:""};slots.push(slot);}
+        if(part.weekday)slot.weekday=part.weekday;
+        if(part.date)slot.date=part.date;
+        if(start)slot.start=start;
+        if(end)slot.end=end;
+      }
+      state.form.slots=slots;state.sources.delete("slots");
+      const complete=slots.some(x=>x.start&&x.end&&(x.weekday||x.date));
+      if(days.length||dates.length)state.form.flow=days.length?"day_specific":"date_specific";
+      const newIndex=visibleSteps().findIndex(s=>s[0]==="slots");if(newIndex>=0)state.current=newIndex;
+      render();
+      return {ok:true,message:complete?"Time slot updated. Check the weekday/date and times.":"I added that part; speak again to complete the date or time." ,advance:complete&&range};
+    }
+    function applySpokenToField(key,spoken){
+      const text=spoken.trim(),step=STEPS.find(s=>s[0]===key);
+      if(!text||!step)return;
+      const type=step[3],t=normalized(text),current=state.form[key];
+      if(key==="slots"){
+        const result=spokenSlots(text);setVoiceStatus({kind:"field"},result.message);
+        if(result.ok&&result.advance)scheduleAdvance("slots","complete",1100);
+        return;
+      }
+      if(key==="tags"){
+        const cleaned=text.replace(/^(?:add|include)\s+(?:these\s+)?tags?\s*:?\s*/i,"");
+        const additions=cleaned.split(/\s*(?:,|;|\band\b)\s*/i).map(x=>x.trim().replace(/[.!?]+$/,"")).filter(Boolean);
+        if(!additions.length){setVoiceStatus({kind:"field"},"No tag was recognized.");return;}
+        state.form.tags=[...new Set([...state.form.tags,...additions])].slice(0,10);state.tagDraft="";state.sources.delete("tags");
+        const index=visibleSteps().findIndex(s=>s[0]==="tags");if(index>=0)state.current=index;render();
+        setVoiceStatus({kind:"field"},`${Math.min(additions.length,10)} tag${additions.length===1?"":"s"} added. Check them before continuing.`);
+        scheduleAdvance("tags","added",900);return;
+      }
+      if(key==="targetAudience"){
+        const found=AUDIENCES.filter(x=>new RegExp("\\b"+x.toLowerCase()+"\\b").test(t));
+        if(!found.length){setVoiceStatus({kind:"field"},"I couldn’t match an audience. Try saying “adults” or “teens.”");return;}
+        state.form.targetAudience=[...new Set([...state.form.targetAudience,...found])];
+        const index=visibleSteps().findIndex(s=>s[0]==="targetAudience");if(index>=0)state.current=index;render();
+        setVoiceStatus({kind:"field"},`Added ${found.join(" and ")}. Check your selections.`);
+        scheduleAdvance("targetAudience","selected",1000);return;
+      }
+      if(type==="choice"){
+        let selected="";
+        if(key==="flow"){
+          if(/\b(weekly|every|each week|weekdays)\b/.test(t)||WEEKDAYS.some(d=>new RegExp("\\b"+d.toLowerCase()+"s?\\b").test(t)))selected="Weekly schedule";
+          else if(/\b(specific dates?|calendar dates?)\b/.test(t)||dateMatches(t,qatarToday()).length)selected="Specific dates";
+        }
+        if(key==="packageType"){
+          if(/\b(single|one[- ]off|one session)\b/.test(t))selected="Single Package";
+          else if(/\b(multi|multiple|sessions|classes|lessons)\b/.test(t))selected="Multi-Session Package";
+        }
+        if(key==="packageStrengthType"){
+          if(/\b(one[- ]on[- ]one|private|individual)\b/.test(t))selected="One-on-One";
+          else if(/\b(group|class|bootcamp)\b/.test(t))selected="Group Session";
+        }
+        if(key==="paymentType"){
+          if(/\b(free|trial)\b/.test(t))selected="Free Trial";else if(/\b(paid|price|payment)\b/.test(t))selected="Paid";
+        }
+        if(!selected)selected=(step[4]||[]).find(option=>t.includes(option.toLowerCase()))||"";
+        if(!selected){setVoiceStatus({kind:"field"},"I couldn’t match that answer to an option. Try saying one of the choices shown.");return;}
+        if(key==="flow")state.form.flow=selected==="Weekly schedule"?"day_specific":"date_specific";
+        else state.form[key]=selected;
+        state.sources.delete(key);
+        if(key==="packageType"&&selected==="Single Package")state.form.noOfSessions=1;
+        if(key==="packageType"&&selected==="Multi-Session Package"&&state.form.noOfSessions===1)state.form.noOfSessions="";
+        if(key==="packageStrengthType"&&selected==="One-on-One")state.form.marketPlaceParticipation=1;
+        if(key==="paymentType"&&selected==="Free Trial")state.form.feePerSessionQAR="";
+        const index=visibleSteps().findIndex(s=>s[0]===key);if(index>=0)state.current=index;render();
+        setVoiceStatus({kind:"field"},`${selected} selected.`);
+        scheduleAdvance(key,selected,750);return;
+      }
+      if(key==="startDay"||key==="endDay"){
+        const found=dateMatches(t,qatarToday())[0]?.iso;
+        if(!found){setVoiceStatus({kind:"field"},"I couldn’t find a date. Try saying a month and day, such as “December 1st.”");return;}
+        if(key==="endDay"&&!state.form.startDay){setVoiceStatus({kind:"field"},"Set the booking start date first.");return;}
+        const earliest=key==="startDay"?shiftDate(qatarToday(),1):shiftDate(state.form.startDay,1);
+        if(found<earliest){setVoiceStatus({kind:"field"},`Choose a date on or after ${earliest}.`);return;}
+        setSpeechField(key,found);setVoiceStatus({kind:"field"},`Date set to ${found}.`);scheduleAdvance(key,found,800);return;
+      }
+      if(key==="name"||key==="shortDescription"||key==="description"||key==="address"){
+        const value=key==="description"?text.slice(0,5000):text;
+        setSpeechField(key,value);setVoiceStatus({kind:"field"},"Answer added. Check it before continuing.");scheduleAdvance(key,value,900);return;
+      }
+      if(type==="number"){
+        const numeric=t.match(/\b\d+(?:\.\d+)?\b/);
+        if(!numeric){setVoiceStatus({kind:"field"},"I couldn’t hear a number. Try saying the number by itself.");return;}
+        let value=Number(numeric[0]);
+        if(key==="validity"&&/\bweeks?\b/.test(t))value*=7;
+        if(["cancellationPolicy","reschedulePolicy"].includes(key)){
+          if(/\b(days?|weeks?)\b/.test(t))value*=/\bweeks?\b/.test(t)?10080:1440;
+          else if(/\b(hours?|hrs?)\b/.test(t))value*=60;
+        }
+        value=Math.max(key==="marketPlaceParticipation"||key==="feePerSessionQAR"?0:1,value);
+        setSpeechField(key,value);setVoiceStatus({kind:"field"},`Number set to ${value}.`);scheduleAdvance(key,String(value),800);return;
+      }
+      setVoiceStatus({kind:"field"},"This field can be filled by typing or with the browser mic.");
+    }
+    function visibleSteps(){return STEPS.filter(s=>!s[5]||s[5](state.form));}
+    function displayValue(s){
+      const f=state.form,k=s[0];if(k==="flow")return f.flow?(f.flow==="day_specific"?"Weekly schedule":"Specific dates"):"";
+      if(k==="maxParticipants")return f.marketPlaceParticipation===""?"":String(f.marketPlaceParticipation);
+      if(k==="address")return f.address;
+      if(k==="slots")return f.slots.map(x=>`${x.weekday||x.date||"Day"} ${x.start||""}–${x.end||""}`).join("; ");
+      if(k==="tags"||k==="targetAudience")return f[k].join(", ");
+      if(k==="detailImage")return f.detailImage?.name||"";
+      return f[k]??"";
+    }
+    function buildStep(s,index,total){
+      const [key,title,help,type,choices]=s,f=state.form,value=displayValue(s),captured=state.sources.has(key);
+      let control="";
+      if(type==="text"||type==="number"||type==="date"){
+        const min=type==="date"&&key==="startDay"?` min="${escapeHtml(shiftDate(qatarToday(),1))}"`:type==="date"&&key==="endDay"&&f.startDay?` min="${escapeHtml(shiftDate(f.startDay,1))}"`:"";
+        const minNum=type==="number"&&key==="marketPlaceParticipation"?' min="0"':type==="number"&&["noOfSessions","validity","cancellationPolicy","reschedulePolicy"].includes(key)?' min="1"':type==="number"&&key==="feePerSessionQAR"?' min="0"':"";
+        const dateDisabled=key==="endDay"&&!f.startDay?' disabled title="Choose a start date first"':"";
+        control=`<div class="answer-wrap"><input class="answer-input" id="field-value" data-field="${key}" data-autonext value="${escapeHtml(value)}" type="${type}"${min}${minNum}${dateDisabled}${type==="number"?' inputmode="decimal"':''} placeholder="${key==="name"?"Name this package":`Enter ${title.toLowerCase()}`}"></div>`;
+      }else if(type==="choice"||type==="multi"){
+        const actual=key==="flow"?(f.flow?(f.flow==="day_specific"?"Weekly schedule":"Specific dates"):""):f[key];
+        control=`<div class="choices">${choices.map(o=>{const selected=type==="multi"?(f[key]||[]).includes(o):actual===o;return `<button type="button" class="choice${selected?" selected":""}" data-choice="${key}" data-value="${escapeHtml(o)}" aria-pressed="${selected}">${escapeHtml(o)}${selected?'<span class="choice-check" aria-hidden="true">✓</span>':""}</button>`;}).join("")}</div>`;
+      }else if(type==="calculated"){
+        control=`<div class="answer-wrap"><input class="answer-input" readonly aria-label="Calculated maximum participants" value="${escapeHtml(f.marketPlaceParticipation)}"></div>`;
+      }else if(type==="tags"){
+        control=`<div class="tags-area">${f.tags.map((x,i)=>`<span class="tag-pill">${escapeHtml(x)}<button type="button" aria-label="Remove ${escapeHtml(x)}" data-remove-tag="${i}">×</button></span>`).join("")}</div><div class="answer-wrap"><input class="answer-input" id="field-value" data-field="tags" data-tag-input value="${escapeHtml(state.tagDraft)}" placeholder="Add a tag, then press Enter" aria-label="Add a tag"></div><button type="button" class="secondary" id="add-tag" style="margin-top:12px">Add tag</button>`;
+      }else if(type==="address"){
+        control=`<div class="answer-wrap"><input class="answer-input" id="field-value" data-field="address" value="${escapeHtml(value)}" placeholder="Building, street, area"></div>`;
+      }else if(type==="slots"){
+        const slotRows=f.slots.map((x,i)=>`<div class="slot-row" data-slot="${i}"><div class="subfield"><label>${f.flow==="day_specific"?"Weekday":"Date"}</label>${f.flow==="day_specific"?`<select data-slot-key="weekday" data-index="${i}">${WEEKDAYS.map(d=>`<option${x.weekday===d?" selected":""}>${d}</option>`).join("")}</select>`:`<input type="date" data-slot-key="date" data-index="${i}" min="${escapeHtml(f.startDay||shiftDate(qatarToday(),1))}"${f.endDay?` max="${escapeHtml(f.endDay)}"`:""} value="${escapeHtml(x.date||"")}">`}</div><div class="subfield"><label>Start</label><input type="time" data-slot-key="start" data-index="${i}" value="${escapeHtml(x.start||"")}"></div><div class="subfield"><label>End</label><input type="time" data-slot-key="end" data-index="${i}" value="${escapeHtml(x.end||"")}"></div><button class="slot-remove" data-remove-slot="${i}" type="button">Remove</button></div>`).join("");
+        control=`${slotRows||'<p class="field-note">No time slots yet. Add one here, or leave it for later.</p>'}<button type="button" class="secondary" id="add-slot">＋ Add a time slot</button>`;
+      }else if(type==="long"){
+        control=`<div class="answer-wrap"><textarea class="answer-input answer-textarea" id="field-value" data-field="description" maxlength="5000" placeholder="Describe what is included, what to expect, and who it is for.">${escapeHtml(value)}</textarea></div><div class="field-note">${value.length}/5,000 characters${value.length>0&&value.length<50?" · At least 50 characters are expected":""}</div>`;
+      }else if(type==="image"){
+        const preview=state.imageUrl?`<img class="image-preview" src="${state.imageUrl}" alt="Selected package image preview">`:"";
+        control=`${preview}<label class="file-hint" for="image-upload">Choose a JPG or PNG image</label><input id="image-upload" class="hidden" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"><div class="field-note">${f.detailImage?escapeHtml(f.detailImage.name):"The image stays in this browser and is included in the exported JSON."}</div>`;
+      }
+      const voiceControl=type==="calculated"||type==="image"?"":`<div class="step-voice"><button type="button" class="quiet small step-voice-button" data-testid="button-speak-${escapeHtml(key)}" data-voice-field="${escapeHtml(key)}" aria-label="Speak to fill ${escapeHtml(title)}">◉ Speak this field</button><span class="step-voice-note">Say your answer; check it before continuing.</span><span id="step-voice-status" class="step-voice-note" role="status" aria-live="polite"></span></div>`;
+      const recap=state.transcript?`<div class="lyric-recap"><strong>From your dictation</strong>${escapeHtml(state.transcript.slice(0,240))}${state.transcript.length>240?"…":""}</div>`:"";
+      return `<section class="panel" id="current-panel"><div class="step-kicker">Field ${index+1} of ${total}${captured?'<span class="source-chip">Heard in your description</span>':""}</div><h2 class="step-title">${escapeHtml(title)}</h2><p class="step-help">${escapeHtml(help)}</p>${control}${voiceControl}${key==="maxParticipants"?'<div class="field-note">Automatically mirrors the public seat count.</div>':""}${key==="endDay"&&!f.startDay?'<div class="field-note">Select a start date first.</div>':""}${recap}<div class="panel-actions"><span class="subtle-progress">${index+1} / ${total}</span><div class="nav-actions"><button class="secondary" type="button" data-nav="back"${index===0?" disabled":""}>Back</button><button class="primary" type="button" data-nav="next">${index===total-1?"Review package":"Continue"}</button></div></div></section>`;
+    }
+    function render() {
+      if(state.phase==="capture"){ $("capture-view").classList.remove("hidden");$("guide-view").classList.add("hidden");return; }
+      $("capture-view").classList.add("hidden");$("guide-view").classList.remove("hidden");
+      const steps=visibleSteps();state.current=Math.max(0,Math.min(state.current,steps.length));
+      const complete=steps.filter(s=>!!displayValue(s)).length,pct=Math.round(complete/steps.length*100);
+      $("progress-text").textContent=state.current>=steps.length?`${steps.length} fields reviewed`:`${complete} of ${steps.length} fields filled`;
+      $("progress-fill").style.width=`${pct}%`;
+      $("step-list").innerHTML=steps.map((s,i)=>`<button type="button" class="step-jump${i===state.current?" active":""}${displayValue(s)?" done":""}" data-jump="${i}"><span class="step-dot">${displayValue(s)?"✓":i+1}</span><span>${escapeHtml(s[1])}</span></button>`).join("");
+      if(state.current>=steps.length){
+        const missing=steps.filter(s=>!displayValue(s)).length;
+        $("step-panel").innerHTML=`<section class="panel finish"><div class="finish-mark">✓</div><div class="eyebrow" style="justify-content:center">Review complete</div><h2>Your package,<br>ready to export.</h2><p>${missing?`${missing} field${missing===1?" is":"s are"} still blank. You can revisit any field from the progress list or export your current draft.`:"All visible fields have a value. Check your details and export a copy to this device."}${state.warnings.length?" "+state.warnings.join(" "):""}</p><div class="finish-actions"><button class="primary" type="button" id="finish-export">Export form JSON</button><button class="secondary" type="button" id="edit-description">Edit the full description</button></div></section>`;
+      }else $("step-panel").innerHTML=buildStep(steps[state.current],state.current,steps.length);
+      requestAnimationFrame(()=>{const p=$("current-panel");if(p)p.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});});
+    }
+    function parseAndContinue(){
+      if(state.timer)clearTimeout(state.timer);state.timer=null;
+      if(!state.transcript.trim()){toast("Add a description first.");return;}
+      try{
+        extract(state.transcript);
+        const steps=visibleSteps(),first=steps.findIndex(s=>!displayValue(s));
+        state.current=first<0?steps.length:Math.max(0,first);state.phase="guide";render();
+      }catch(e){logError("local-extraction",e);$("global-error").textContent="The description could not be processed. Your text is still here; edit it or download the local error log."; $("global-error").classList.add("show");}
+    }
+    function updateField(key,value){state.form[key]=value;state.sources.delete(key);}
+    function addTag(){
+      const field=$("field-value"),draft=String(field?.value??state.tagDraft).trim();
+      if(!draft)return;
+      if(state.form.tags.length>=10){toast("A maximum of 10 tags is allowed.");return;}
+      state.form.tags=[...new Set([...state.form.tags,draft])].slice(0,10);state.sources.delete("tags");state.tagDraft="";render();
+    }
+    function scheduleAdvance(key,value,delay=2400){
+      clearTimeout(state.timer);if(!value)return;
+      state.timer=setTimeout(()=>{
+        const steps=visibleSteps(),i=steps.findIndex(s=>s[0]===key);
+        if(i>=0&&i===state.current){state.current=Math.min(state.current+1,steps.length);render();}
+      },delay);
+    }
+    function handleInput(e){
+      const el=e.target,key=el.dataset.field;if(!key)return;
+      if(key==="tags"){
+        state.tagDraft=el.value;
+        if(el.value.includes(",")){const pieces=el.value.split(",").map(s=>s.trim()).filter(Boolean);state.form.tags=[...new Set([...state.form.tags,...pieces])].slice(0,10);state.sources.add("tags");state.tagDraft="";render();}
+        return;
+      }
+      if(key==="marketPlaceParticipation"||key==="noOfSessions"||key==="validity"||key==="feePerSessionQAR"||key==="cancellationPolicy"||key==="reschedulePolicy")state.form[key]=el.value===""?"":Number(el.value);
+      else updateField(key,el.value);
+      if(key==="address")state.form.address=el.value;
+      scheduleAdvance(key,el.value);
+      $("progress-text").textContent=`${visibleSteps().filter(s=>!!displayValue(s)).length} of ${visibleSteps().length} fields filled`;
+    }
+    function handleChange(e){
+      const el=e.target;
+      if(el.dataset.slotKey){const i=Number(el.dataset.index),k=el.dataset.slotKey;if(state.form.slots[i])state.form.slots[i][k]=el.value;render();return;}
+      if(el.id==="image-upload"&&el.files?.[0]){
+        const file=el.files[0];if(!["image/jpeg","image/png"].includes(file.type)||file.size>15*1024*1024){toast("Choose a JPG or PNG smaller than 15 MB.");el.value="";return;}
+        const reader=new FileReader();reader.onload=()=>{state.form.detailImage={name:file.name,type:file.type,dataUrl:String(reader.result)};state.imageUrl=String(reader.result);state.sources.delete("detailImage");render();};reader.onerror=()=>{logError("image-read",reader.error||"Could not read image.");toast("Could not read this image. Download the error log if the problem continues.");};reader.readAsDataURL(file);return;
+      }
+      if(el.dataset.field==="startDay"){state.form.startDay=el.value;state.sources.delete("startDay");if(state.form.endDay&&state.form.endDay<=el.value)state.form.endDay="";}
+      if(el.dataset.field==="endDay"){state.form.endDay=el.value;state.sources.delete("endDay");}
+    }
+    function handleClick(e){
+      const b=e.target.closest("button");if(!b)return;
+      if(voiceActive&&b!==voiceButton){toast("Stop listening before changing this answer.");return;}
+      if(b.dataset.voiceField){startVoiceInput({kind:"field",key:b.dataset.voiceField},b);return;}
+      if(b.id==="finish-export"){$("export").click();return;}
+      if(b.id==="edit-description"){state.phase="capture";render();$("transcript").focus({preventScroll:true});return;}
+      if(b.id==="add-tag"){addTag();return;}
+      if(b.id==="add-slot"){state.form.slots.push({weekday:"",date:"",start:"",end:""});state.sources.delete("slots");render();return;}
+      if(b.dataset.removeSlot!==undefined){state.form.slots.splice(Number(b.dataset.removeSlot),1);state.sources.delete("slots");render();return;}
+      if(b.dataset.removeTag!==undefined){state.form.tags.splice(Number(b.dataset.removeTag),1);render();return;}
+      if(b.dataset.choice){
+        const key=b.dataset.choice,val=b.dataset.value;
+        if(key==="flow")state.form.flow=val==="Weekly schedule"?"day_specific":"date_specific";
+        else if(key==="targetAudience"){const arr=state.form.targetAudience;state.form.targetAudience=arr.includes(val)?arr.filter(x=>x!==val):[...arr,val];}
+        else state.form[key]=val;
+        state.sources.delete(key);
+        if(key==="packageType"&&val==="Single Package")state.form.noOfSessions=1;
+        if(key==="packageStrengthType"&&val==="One-on-One")state.form.marketPlaceParticipation=1;
+        if(key==="paymentType"&&val==="Free Trial")state.form.feePerSessionQAR="";
+        render();
+        if(key!=="targetAudience")scheduleAdvance(key,val,550);
+        return;
+      }
+      if(b.dataset.nav==="back"){state.current=Math.max(0,state.current-1);render();return;}
+      if(b.dataset.nav==="next"){
+        const active=visibleSteps()[state.current];
+        if(active?.[0]==="tags"&&state.tagDraft.trim()){addTag();return;}
+        if(active?.[0]==="targetAudience"&&state.form.targetAudience.length===0){toast("Choose at least one audience before continuing.");return;}
+        if(active?.[0]==="tags"&&state.form.tags.length===0){toast("Add at least one tag before continuing.");return;}
+        if(active?.[0]==="description"&&state.form.description.trim().length<50){toast("The package description needs at least 50 characters.");return;}
+        if(active?.[0]==="flow"&&!state.form.flow){toast("Choose a weekly schedule or exact dates.");return;}
+        if(active?.[0]==="packageType"&&!state.form.packageType){toast("Choose a package structure.");return;}
+        if(active?.[0]==="packageStrengthType"&&!state.form.packageStrengthType){toast("Choose a session capacity.");return;}
+        if(active?.[0]==="marketPlaceParticipation"&&state.form.marketPlaceParticipation===""){toast("Enter the number of public seats, or zero.");return;}
+        if(active?.[0]==="startDay"&&!state.form.startDay){toast("Choose a booking start date.");return;}
+        if(active?.[0]==="endDay"&&!state.form.endDay){toast("Choose a booking end date.");return;}
+        if(active?.[0]==="slots"&&(!state.form.slots.length||state.form.slots.some(x=>!x.start||!x.end||(!x.weekday&&!x.date)))){toast("Add a complete time slot before continuing.");return;}
+        if(active?.[0]==="paymentType"&&!state.form.paymentType){toast("Choose a payment type.");return;}
+        if(active?.[0]==="feePerSessionQAR"&&state.form.feePerSessionQAR===""){toast("Enter a price, or go back and choose Free Trial.");return;}
+        state.current=Math.min(visibleSteps().length,state.current+1);render();return;
+      }
+      if(b.dataset.jump!==undefined){state.current=Number(b.dataset.jump);render();}
+    }
+    render();
+  })();
+  </script>
+</body>
+</html>
